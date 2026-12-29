@@ -53,15 +53,24 @@ on_main() {
   status=$(gh api "repos/$1/compare/main...$2" --jq .status) || fail "cannot compare $2 with main of $1"
   [[ $status == behind || $status == identical ]] || fail "$2 is not on main of $1 (${status})"
 }
+
+# was_in_staging <file> <release>: now or earlier, so that prod can go back without touching staging.
+was_in_staging() {
+  local wanted commit
+  wanted=$(yq -o json 'sort_keys(.)' <<<"$2")
+  while IFS= read -r commit; do
+    [[ $(git show "${commit}:$1" | yq -o json 'sort_keys(.)') != "$wanted" ]] || return 0
+  done < <(git log --max-count 100 --diff-filter d --format=%H HEAD -- "$1")
+  return 1
+}
 on_main bnidp/platform "$chart"
 on_main "bnidp/${app}" "$values"
 tagged=$(gh api "repos/bnidp/${app}/commits/${version}" --jq .sha) || fail "bnidp/${app} has no tag ${version}"
 [[ $tagged == "$values" ]] || fail "appCommit ${values} is not the commit of ${version} (${tagged})"
 
 if [[ $env == prod ]]; then
-  staging=$(git show "HEAD:${file%prod.yaml}staging.yaml") || fail "${app} has no release in staging"
-  [[ $(yq -o json 'sort_keys(.)' <<<"$release") == "$(yq -o json 'sort_keys(.)' <<<"$staging")" ]] ||
-    fail "staging runs $(yq .version <<<"$staging") with other commits or another digest than this ${version}"
+  was_in_staging "${file%prod.yaml}staging.yaml" "$release" ||
+    fail "this ${version} (digest and commits) never ran in staging: not among its last 100 releases"
   # Without the ruleset of the team, which Crossplane makes, nobody would have to approve.
   rule="[\"apps/${team}/*/prod.yaml\"]"
   rules=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/rules/branches/main" --jq '.[]

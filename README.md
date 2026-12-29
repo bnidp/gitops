@@ -40,7 +40,7 @@ nothing in `apps/` passes. Any other fails unless
 - the file has exactly the four fields above, well-formed,
 - the chart commit is on `main` of `bnidp/platform`, and the app commit is the one its version tag names on
   `main` of the app repository,
-- for prod: `staging.yaml` of the app on `main` has the same release, and a ruleset makes the team approve.
+- for prod: the release is or was in `staging.yaml` of the app on `main`, so a rollback is possible, and a ruleset makes the team approve.
 
 The script is always the one on `main`, so a pull request that edits it is judged by the version before the
 edit. The workflow file is the one of the pull request, as GitHub does it. What protects both is that any
