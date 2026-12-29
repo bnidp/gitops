@@ -1,14 +1,20 @@
 # gitops
 
-The rendered manifests of every app on the bnidp platform, one branch per environment. Kargo
-renders an app's chart (`charts/app` of `bnidp/platform` with the `deploy/` values of the app
-repository) and commits plain YAML here; Argo CD syncs it into the tenant namespaces. Nobody edits
-the app directories by hand.
+Which version of every app runs where on the bnidp platform, one branch per environment. Kargo writes
+one small file per app; Argo CD runs Helm (`charts/app` of `bnidp/platform` with the `deploy/` values of
+the app repository) at exactly the commits it names. Nobody edits these files by hand.
+
+```yaml
+version: v0.3.0
+digest: sha256:...    # the image
+chartCommit: ...      # bnidp/platform, charts/app
+appCommit: ...        # the app repository, deploy/
+```
 
 ## Layout
 
 ```
-apps/<team>/<app>/    rendered manifests of one app, on the branch of one environment
+apps/<team>/<app>/release.yaml    what one app runs, on the branch of one environment
 .github/              CODEOWNERS and the check of pull requests to prod
 scripts/              the check
 ```
@@ -16,22 +22,24 @@ scripts/              the check
 | Branch | Written by | How |
 |---|---|---|
 | `main` | people | pull request; holds `.github/`, `scripts/` and this README |
-| `staging` | Kargo only | direct push of the rendered `apps/<team>/<app>/` after a release |
+| `staging` | Kargo only | direct push of `release.yaml` after a release |
 | `prod` | Kargo opens a pull request, a person of the owning team approves it | merge of that pull request |
 
 `staging` and `prod` are created from `main`, not empty: GitHub reads `CODEOWNERS` and the
 workflow from the base branch of a pull request, so both must contain `.github/` and `scripts/`.
 Kargo must only add, replace or delete `apps/<team>/<app>/` and must keep everything else (no
-whole-tree clear). When `main` changes `.github/` or `scripts/`, merge `main` into `staging`
-directly and into `prod` through a pull request.
+whole-tree clear). When `main` changes,
+`sync-prod.yaml` opens a pull request that brings everything outside `apps/` to `prod`. GitHub starts no
+checks for a pull request opened by a workflow: close and reopen it, then approve.
 
 ## The check of pull requests to `prod`
 
 `.github/workflows/check-prod.yaml` runs `scripts/check-prod.sh` and fails the pull request when
 
-- a changed path is not under `apps/<team>/<app>/`,
-- the pull request changes more than one app,
-- an `image:` in an added or changed YAML file is not pinned by digest (`<name>@sha256:<64 hex>`).
+- it changes more than one app, or anything outside `apps/<team>/<app>/`,
+- the app is left with anything but one well-formed `release.yaml`,
+- the chart commit is not on `main` of `bnidp/platform`, or the app commit is not the one its version
+  tag names on `main` of the app repository.
 
 Its job is called `check`. Changes to the workflow, the script and `CODEOWNERS` need the platform
 team (see `CODEOWNERS`), so a team approval cannot weaken the check.
