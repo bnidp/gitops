@@ -1,0 +1,16 @@
+---
+# Source: app/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: notes-api
+  namespace: notes-prod
+  labels:
+    platform.bnidp.io/app: notes-api
+    platform.bnidp.io/env: prod
+    platform.bnidp.io/team: notes
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: notes-api
