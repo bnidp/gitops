@@ -1,0 +1,35 @@
+name: Check
+
+# Required for every pull request to main, see README. The script is the one on main. This file is the pull
+# request's own: a change of it needs the platform team (CODEOWNERS), so nobody else can weaken the check.
+# pull_request_target would take it from main too, but GitHub blocks that event in public repositories.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # its tip, also when the job is run again later
+          fetch-depth: 0 # the merge base with the pull request
+          persist-credentials: false
+
+      - name: Check the change
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin "$HEAD_SHA"
+          scripts/check.sh "$HEAD_SHA" "$AUTHOR"
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          GH_TOKEN: ${{ github.token }} # reads public repositories

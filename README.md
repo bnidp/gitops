@@ -1,8 +1,8 @@
 # gitops
 
-Which version of every app runs where on the bnidp platform, one branch per environment. Kargo writes
-one small file per app; Argo CD runs Helm (`charts/app` of `bnidp/platform` with the `deploy/` values of
-the app repository) at exactly the commits it names. Nobody edits these files by hand.
+Which version of every app runs where on the bnidp platform, one small file per app and environment. Kargo
+writes them; Argo CD runs Helm (`charts/app` of `bnidp/platform` with the `deploy/` values of the app
+repository) at exactly the commits a file names. Nobody edits these files by hand.
 
 ```yaml
 version: v0.3.0
@@ -14,66 +14,53 @@ appCommit: ...        # the app repository, deploy/
 ## Layout
 
 ```
-apps/<team>/<app>/release.yaml    what one app runs, on the branch of one environment
-.github/              CODEOWNERS and the check of pull requests to prod
-scripts/              the check
+apps/<team>/<app>/staging.yaml    what the app runs in staging
+apps/<team>/<app>/prod.yaml       what the app runs in prod
+.github/                          CODEOWNERS, the rulesets and the workflow of the check
+scripts/                          the check
 ```
 
-| Branch | Written by | How |
+There is one branch, `main`, and everything reaches it by pull request:
+
+| Change | Opened by | Merged |
 |---|---|---|
-| `main` | people | pull request; holds `.github/`, `scripts/` and this README |
-| `staging` | Kargo only | direct push of `release.yaml` after a release |
-| `prod` | Kargo opens a pull request, a person of the owning team approves it | merge of that pull request |
+| `staging.yaml` | Kargo, after a release | by Kargo, as soon as the check passes |
+| `prod.yaml` | Kargo, when someone promotes | by a person, after a member of the owning team approves |
+| anything outside `apps/` | people | after the platform team approves |
 
-`staging` and `prod` are created from `main`, not empty: GitHub reads `CODEOWNERS` and the
-workflow from the base branch of a pull request, so both must contain `.github/` and `scripts/`.
-Kargo must only add, replace or delete `apps/<team>/<app>/` and must keep everything else (no
-whole-tree clear). When `main` changes,
-`sync-prod.yaml` opens a pull request that brings everything outside `apps/` to `prod`. GitHub starts no
-checks for a pull request opened by a workflow: close and reopen it, then approve.
+To take a version back, promote the older one in Kargo: first to staging, then to prod.
 
-## The check of pull requests to `prod`
+## The check
 
-`.github/workflows/check-prod.yaml` runs `scripts/check-prod.sh` and fails the pull request when
+`.github/workflows/check.yaml` runs `scripts/check.sh` on every pull request to `main`. One that touches
+nothing in `apps/` passes. Any other fails unless
 
-- it changes more than one app, or anything outside `apps/<team>/<app>/`,
-- the app is left with anything but one well-formed `release.yaml`,
-- the chart commit is not on `main` of `bnidp/platform`, or the app commit is not the one its version
-  tag names on `main` of the app repository.
+- Kargo opened it,
+- it changes one file only: one app, one environment,
+- the file has exactly the four fields above, well-formed,
+- the chart commit is on `main` of `bnidp/platform`, and the app commit is the one its version tag names on
+  `main` of the app repository,
+- for prod: `staging.yaml` of the app on `main` has the same release, and a ruleset makes the team approve.
 
-Its job is called `check`. Changes to the workflow, the script and `CODEOWNERS` need the platform
-team (see `CODEOWNERS`), so a team approval cannot weaken the check.
+The script is always the one on `main`, so a pull request that edits it is judged by the version before the
+edit. The workflow file is the one of the pull request, as GitHub does it. What protects both is that any
+change outside `apps/` needs the platform team, whatever the check says.
 
-## Rulesets to create on GitHub
+## Rulesets
 
-Nothing here creates them. They need the Kargo GitHub App, installed on this repository with
-Contents and Pull requests read and write, and the teams `platform` and `<team>` of the
-organization.
+`.github/rulesets/` holds what the platform team applies by hand, with
+`gh api --method PUT repos/bnidp/gitops/rulesets/<id> --input <file>` (`POST` without an ID creates one).
 
-**`main`**
+| Ruleset | Demands | Bypass |
+|---|---|---|
+| `main` | pull request, the check, squash merge, no force push, no deletion | nobody |
+| `main: platform files` | approval by the code owner, which is the platform team for everything outside `apps/` | organization admins, in a pull request |
+| `prod: team <team>` | approval by the team for `apps/<team>/*/prod.yaml`; made by Crossplane from the catalog of `bnidp/platform` | nobody |
+| `branches` | only Kargo and the platform team create or update other branches | those two |
 
-- pull request required, one approval, review by code owners required
-- block force pushes and deletion, linear history
+The bypass is there because the platform team has one member, who cannot approve their own pull requests. It
+means that an admin alone can change the check, `CODEOWNERS` and this page; it does not reach the check
+itself or the approval of prod. Remove it when the team has a second member.
 
-**`staging`** (Kargo writes it)
-
-- restrict updates: the only bypass actor is the Kargo GitHub App, which pushes directly
-- block force pushes and deletion
-- no other bypass; people change it by reverting through Kargo, not by pushing
-
-**`prod`** (Kargo proposes, a team decides)
-
-- pull request required, one approval, review by code owners required, stale approvals dismissed
-  on new commits, approval of the most recent push required (the author cannot approve their own
-  pull request, so the App's pull request always needs a person)
-- required status check: `check` (the job of `check-prod.yaml`)
-- block force pushes and deletion
-- no bypass actors at all: the Kargo App opens pull requests from its own branches and cannot merge
-  without an approval
-- squash merge only
-
-## CODEOWNERS
-
-`*` belongs to `@bnidp/platform`. For every team add the line
-`/apps/<team>/  @bnidp/<team> @bnidp/platform` when the team enters the catalog, on `main`, then
-bring it to `prod`. The team name equals the team of the catalog and the GitHub team.
+`branches` protects the check: a workflow on any branch of this repository could report a passed `check` for a
+pull request. A team needs write access for its approval to count, but it has nothing to push here.

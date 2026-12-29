@@ -1,13 +1,6 @@
-# Read from the base branch of a pull request, so it must exist on `prod` too (see README).
-# Anything not named below needs the platform team.
-*            @bnidp/platform
+# Everything is the platform team's, also the check, its workflow and this file.
+*         @bnidp/platform
 
-# A team approves the pull requests that change its apps in prod; the platform team may too.
-# One line per team, added with the team in the catalog of bnidp/platform:
-# /apps/<team>/   @bnidp/<team> @bnidp/platform
-/apps/aurora/   @bnidp/aurora @bnidp/platform
-/apps/notes/    @bnidp/notes @bnidp/platform
-
-# The check itself is the platform's: a team cannot weaken it with its own approval.
-/.github/    @bnidp/platform
-/scripts/    @bnidp/platform
+# No owner: staging merges without a person, and who approves prod is the ruleset that the catalog of
+# bnidp/platform makes for each team.
+/apps/
