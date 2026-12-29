@@ -1,0 +1,31 @@
+name: Check prod PR
+
+# Pull requests to `prod` are opened by Kargo and approved by the owning team. This checks what a
+# person cannot see at a glance: only apps/<team>/<app>/ changes, only one app, and every image is
+# pinned by digest. It is a required status check of the `prod` ruleset (see README).
+
+on:
+  pull_request:
+    branches: [prod]
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the head of the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0 # the merge base with prod
+          persist-credentials: false
+
+      - name: Check the change
+        run: scripts/check-prod.sh "$BASE_SHA" "$HEAD_SHA"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
