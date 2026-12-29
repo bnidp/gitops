@@ -19,6 +19,15 @@ path_re='^apps/([a-z][a-z0-9-]{1,18}[a-z0-9])/([a-z][a-z0-9-]{1,38}[a-z0-9])/.+$
 mapfile -d '' changed < <(git diff --name-only -z --no-renames "${base}...${head}")
 [[ ${#changed[@]} -gt 0 ]] || fail "the pull request changes nothing"
 
+# The checks themselves, brought over from main (sync-prod.yaml): no app may change along with them.
+# CODEOWNERS sends everything outside apps/ to the platform team.
+outside=0
+for path in "${changed[@]}"; do [[ $path == apps/* ]] || outside=$((outside + 1)); done
+if [[ $outside -eq ${#changed[@]} ]]; then
+  echo "ok: no app changes"
+  exit 0
+fi
+
 declare -A apps=()
 for path in "${changed[@]}"; do
   [[ $path =~ $path_re ]] || fail "${path} is outside apps/<team>/<app>/"

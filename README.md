@@ -28,8 +28,9 @@ scripts/              the check
 `staging` and `prod` are created from `main`, not empty: GitHub reads `CODEOWNERS` and the
 workflow from the base branch of a pull request, so both must contain `.github/` and `scripts/`.
 Kargo must only add, replace or delete `apps/<team>/<app>/` and must keep everything else (no
-whole-tree clear). When `main` changes `.github/` or `scripts/`, merge `main` into `staging`
-directly and into `prod` through a pull request.
+whole-tree clear). When `main` changes,
+`sync-prod.yaml` opens a pull request that brings everything outside `apps/` to `prod`. GitHub starts no
+checks for a pull request opened by a workflow: close and reopen it, then approve.
 
 ## The check of pull requests to `prod`
 
