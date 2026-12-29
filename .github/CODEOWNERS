@@ -1,0 +1,11 @@
+# Read from the base branch of a pull request, so it must exist on `prod` too (see README).
+# Anything not named below needs the platform team.
+*            @bnidp/platform
+
+# A team approves the pull requests that change its apps in prod; the platform team may too.
+# One line per team, added with the team in the catalog of bnidp/platform:
+# /apps/<team>/   @bnidp/<team> @bnidp/platform
+
+# The check itself is the platform's: a team cannot weaken it with its own approval.
+/.github/    @bnidp/platform
+/scripts/    @bnidp/platform
