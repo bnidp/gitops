@@ -2,9 +2,11 @@
 # Checks a pull request to main. One that changes anything in apps/ must be opened by Kargo and change
 # exactly one file, apps/<team>/<app>/<staging|prod>.yaml, in the shape Kargo writes. The commits it names
 # must be on main of their repositories: GitHub also serves commits of forks through the parent repository.
+# The image must be the one that app-release.yaml signed for this version of this app: in a repository that
+# apps share, everybody who can push to it can also push any image, also a signed one, under the name of another.
 #
 # Usage: check.sh <head-sha> <author>   (in a clone with main checked out that has the head commit; needs
-# gh, yq and GITHUB_REPOSITORY)
+# gh, yq, jq, cosign and GITHUB_REPOSITORY)
 set -euo pipefail
 
 fail() {
@@ -63,10 +65,40 @@ was_in_staging() {
   done < <(git log --max-count 100 --diff-filter d --format=%H HEAD -- "$1")
   return 1
 }
+
+# platform_file <path>: a file on main of bnidp/platform.
+platform_file() {
+  gh api "repos/bnidp/platform/contents/$1" --header 'Accept: application/vnd.github.raw+json' || fail "cannot read $1 of bnidp/platform"
+}
+
+catalog=$(platform_file "catalog/teams/${team}.yaml")
+entry=$(yq --output-format json <<<"$catalog" | jq --compact-output --arg app "$app" '.apps[] | select(.name == $app)')
+[[ -n $entry ]] || fail "the catalog of bnidp/platform has no app ${app} of team ${team}"
+# An app has a repository of its own, or a folder of one, where the tag also names the app.
+repository=$(jq --raw-output '"bnidp/" + (.repository // .name)' <<<"$entry")
+tag=$(jq --raw-output --arg version "$version" '(if .repository then .name + "-" else "" end) + $version' <<<"$entry")
+
 on_main bnidp/platform "$chart"
-on_main "bnidp/${app}" "$values"
-tagged=$(gh api "repos/bnidp/${app}/commits/${version}" --jq .sha) || fail "bnidp/${app} has no tag ${version}"
-[[ $tagged == "$values" ]] || fail "appCommit ${values} is not the commit of ${version} (${tagged})"
+on_main "$repository" "$values"
+tagged=$(gh api "repos/${repository}/commits/${tag}" --jq .sha) || fail "${repository} has no tag ${tag}"
+[[ $tagged == "$values" ]] || fail "appCommit ${values} is not the commit of ${tag} (${tagged})"
+
+# is_signed: one signature says all of it. The releases of app-release.yaml that count are those of admission,
+# and never "any": a fork's workflow is reachable through the parent repository.
+is_signed() {
+  local policy signer
+  policy=$(platform_file policies/image-signatures.yaml)
+  while IFS= read -r signer; do
+    ! cosign verify "ghcr.io/bnidp/${app}@${digest}" \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+      --certificate-identity "$signer" \
+      --certificate-github-workflow-repository "$repository" \
+      --certificate-github-workflow-ref "refs/tags/${tag}" \
+      --certificate-github-workflow-sha "$values" >/dev/null || return 0
+  done < <(yq '.spec.attestors[].cosign.keyless.identities[].subject' <<<"$policy")
+  return 1
+}
+is_signed || fail "ghcr.io/bnidp/${app}@${digest} is not the image that app-release.yaml signed for ${tag} of ${repository}"
 
 if [[ $env == prod ]]; then
   was_in_staging "${file%prod.yaml}staging.yaml" "$release" ||
