@@ -28,7 +28,7 @@ There is one branch, `main`, and everything reaches it by pull request:
 | `prod.yaml` | Kargo, when someone promotes | by a person, after a member of the owning team approves |
 | anything outside `apps/` | people | after the platform team approves |
 
-To take a version back, promote the older one in Kargo: first to staging, then to prod.
+To take a version back, promote the older one to prod again in Kargo. It was in staging before, so it need not go there again.
 
 ## The check
 
