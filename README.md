@@ -39,7 +39,10 @@ nothing in `apps/` passes. Any other fails unless
 - it changes one file only: one app, one environment,
 - the file has exactly the four fields above, well-formed,
 - the chart commit is on `main` of `bnidp/platform`, and the app commit is the one its version tag names on
-  `main` of the app repository,
+  `main` of the app repository. Which repository that is says the catalog of `bnidp/platform`; where apps share
+  one, the tag is `<app>-v<version>`,
+- the image has a signature that `app-release.yaml` made for that tag, commit and repository, at a commit that
+  admission accepts too (`policies/image-signatures.yaml` of `bnidp/platform`),
 - for prod: the release is or was in `staging.yaml` of the app on `main`, so a rollback is possible, and a ruleset makes the team approve.
 
 The script is always the one on `main`, so a pull request that edits it is judged by the version before the
