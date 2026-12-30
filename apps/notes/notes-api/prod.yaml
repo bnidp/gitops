@@ -1,5 +1,5 @@
 # Written by Kargo; Argo CD deploys exactly this.
-version: "v0.4.0"
-digest: "sha256:f916c437e960c02e8a462ca8a581057a0615d74eb26ed35f9bc9a1a113368eb2"
-chartCommit: "2cabb8518125b469b5c7e38e1721d7cc54f4585c" # bnidp/platform, charts/app
-appCommit: "813dc3c71037a69783e8dd7097a9f898c021b05d" # the app repository, deploy/
+version: "v0.5.0"
+digest: "sha256:e40f798a5dccfe660227401a073031de03ecb8e76a1351f5deab9c460aa5c6dc"
+chartCommit: "304ad89c442ea940e59be854e554d8eeea280c4a" # bnidp/platform, charts/app
+appCommit: "f66961da4b9c5a5e3b33383803160c6139bb4805" # the app repository, deploy/
