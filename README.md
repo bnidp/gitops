@@ -33,7 +33,8 @@ To take a version back, promote the older one in Kargo: first to staging, then t
 ## The check
 
 `.github/workflows/check.yaml` runs `scripts/check.sh` on every pull request to `main`. One that touches
-nothing in `apps/` passes. Any other fails unless
+nothing in `apps/` passes, and so does one that only deletes files of apps that are no longer in the catalog of
+`bnidp/platform`. Any other fails unless
 
 - Kargo opened it,
 - it changes one file only: one app, one environment,

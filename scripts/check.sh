@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks a pull request to main. One that changes anything in apps/ must be opened by Kargo and change
-# exactly one file, apps/<team>/<app>/<staging|prod>.yaml, in the shape Kargo writes. The commits it names
+# exactly one file, apps/<team>/<app>/<staging|prod>.yaml, in the shape Kargo writes, or only delete files of apps
+# that are no longer in the catalog of bnidp/platform. The commits it names
 # must be on main of their repositories: GitHub also serves commits of forks through the parent repository.
 # The image must be the one that app-release.yaml signed for this version of this app: in a repository that
 # apps share, everybody who can push to it can also push any image, also a signed one, under the name of another.
@@ -14,6 +15,11 @@ fail() {
   exit 1
 }
 
+# platform_file <path>: a file on main of bnidp/platform.
+platform_file() {
+  gh api "repos/bnidp/platform/contents/$1" --header 'Accept: application/vnd.github.raw+json' || fail "cannot read $1 of bnidp/platform"
+}
+
 [[ $# -eq 2 ]] || fail "usage: check.sh <head-sha> <author>"
 head=$1
 author=$2
@@ -25,6 +31,21 @@ in_apps=0
 for path in "${changed[@]}"; do [[ $path != apps/* ]] || in_apps=$((in_apps + 1)); done
 if [[ $in_apps -eq 0 ]]; then
   echo "ok: no app changes"
+  exit 0
+fi
+
+# What left the catalog: a pull request that only deletes, by anyone. Argo CD reads these files no more.
+mapfile -d '' deleted < <(git diff --name-only -z --no-renames --diff-filter=D "HEAD...${head}")
+if [[ ${#deleted[@]} -eq ${#changed[@]} && $in_apps -eq ${#changed[@]} ]]; then
+  teams=$(gh api repos/bnidp/platform/contents/catalog/teams --jq '.[].name') || fail "cannot list the catalog of bnidp/platform"
+  for path in "${deleted[@]}"; do
+    IFS=/ read -r _ team app _ <<<"$path"
+    grep --quiet --line-regexp --fixed-strings "${team}.yaml" <<<"$teams" || continue
+    apps=$(platform_file "catalog/teams/${team}.yaml" | yq '.apps[].name')
+    ! grep --quiet --line-regexp --fixed-strings "$app" <<<"$apps" ||
+      fail "${path} must not be deleted: the catalog of bnidp/platform still has ${app} of team ${team}"
+  done
+  echo "ok: ${#deleted[@]} files of apps that left the catalog"
   exit 0
 fi
 
@@ -64,11 +85,6 @@ was_in_staging() {
     [[ $(git show "${commit}:$1" | yq -o json 'sort_keys(.)') != "$wanted" ]] || return 0
   done < <(git log --max-count 100 --diff-filter d --format=%H HEAD -- "$1")
   return 1
-}
-
-# platform_file <path>: a file on main of bnidp/platform.
-platform_file() {
-  gh api "repos/bnidp/platform/contents/$1" --header 'Accept: application/vnd.github.raw+json' || fail "cannot read $1 of bnidp/platform"
 }
 
 catalog=$(platform_file "catalog/teams/${team}.yaml")
